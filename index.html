@@ -25,6 +25,7 @@
     .workspace{display:grid;grid-template-columns:245px minmax(0,1fr);gap:22px}.sidebar,.panel{background:#fff;border:1px solid #e5eaf2;border-radius:21px;box-shadow:0 8px 28px #1b35520a}.sidebar{padding:17px;position:sticky;top:94px;height:max-content}.side-title{font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:#8491a3;font-weight:800;margin:3px 8px 10px}.navbtn{display:flex;align-items:center;gap:10px;width:100%;padding:12px;border-radius:12px;background:transparent;color:#52627a;text-align:left;font-weight:700;font-size:13px}.navbtn.active{background:#edf3fc;color:var(--blue)}.navbtn:hover{background:#f4f7fc}.navbtn span{width:20px;text-align:center}.side-divider{height:1px;background:var(--line);margin:14px 0}.lesson-label{font-size:13px;font-weight:800;margin:0 8px}.side-sub{font-size:12px;color:var(--muted);margin:0 8px 12px}
     .panel{padding:32px;min-height:590px}.panelhead{display:flex;justify-content:space-between;align-items:flex-start}.crumb{font-size:11px;color:#8b96a6}.panel h2{font-size:25px;margin:4px 0;letter-spacing:-.7px}.stepcount{background:#f0f3f8;color:#5a6a80;padding:7px 11px;border-radius:10px;font-size:12px;font-weight:700}.bar{height:6px;background:#edf0eb;border-radius:10px;overflow:hidden;margin:12px 0 24px}.bar span{display:block;height:100%;background:linear-gradient(90deg,#2e65b4,#6f9bd5)}
     .wordstage{text-align:center;padding:22px 0}.hanzi{font:700 88px/1.2 "Noto Sans SC";color:#1b3152}.pinyin{font-size:20px;color:var(--blue);font-weight:700}.meaning{color:#53647c;font-size:15px;margin:5px}.tag{display:inline-block;margin-top:8px;background:#fff1ed;color:#ad4239;border-radius:20px;padding:5px 12px;font-size:11px;font-weight:800}.actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:18px}.example{background:#f7f9fc;border:1px solid #e9edf4;border-radius:16px;padding:18px 20px;margin:16px 0}.example-title{font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:#8290a4;font-weight:800;margin-bottom:7px}.zh{font-family:"Noto Sans SC",sans-serif}.word-nav{display:flex;justify-content:space-between;margin-top:24px;padding-top:18px;border-top:1px solid var(--line)}
+    .subhint{font-size:12px;color:#738096;margin-top:12px}.voicefeedback{text-align:left;overflow-wrap:anywhere}
     .statgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}.stat{background:#f4f7fb;border:1px solid #edf0f5;border-radius:15px;padding:14px}.stat strong{display:block;color:#203d68;font-size:24px}.stat small{color:var(--muted);font-size:11px}.choice-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:18px 0}.choice{min-height:58px;padding:14px;text-align:left;background:#fff;border:1px solid #e2e8f1;border-radius:14px}.choice:hover{border-color:#8ca9d2;background:#f6f9ff}.choice.correct{border-color:#66a987;background:#edf8f1}.choice.wrong{border-color:#d9867d;background:#fff2f0}.feedback{padding:13px 15px;border-radius:12px;margin:14px 0}.good{background:#edf8f1;color:#286144}.bad{background:#fff2f0;color:#9b4d3e}
     .wordlist{display:grid;gap:8px}.wordrow{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:12px;border:1px solid #e6ebf2;border-radius:13px}.status{font-size:11px;padding:4px 8px;border-radius:8px;background:#f3f4ef;color:#66736b}.dialogue{padding:15px 0;border-bottom:1px solid var(--line)}.dialogue:last-child{border:0}.dialogue .zh{font-size:21px}.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#172b28;color:white;padding:11px 17px;border-radius:12px;z-index:20}.footer{text-align:center;color:#98a3b3;font-size:11px;padding:28px}
     @media(max-width:850px){.wrap{padding:0 16px}.lesson-grid{grid-template-columns:1fr 1fr}.workspace{grid-template-columns:1fr}.sidebar{position:static}.sidebar nav{display:grid;grid-template-columns:repeat(3,1fr)}.side-title,.lesson-label,.side-sub,.side-divider{display:none}.panel{padding:23px}}
@@ -80,7 +81,7 @@
     ];
     let db={name:"",progress:[{known:{},quiz:[]},{known:{},quiz:[]},{known:{},quiz:[]}]};
     try{db=JSON.parse(localStorage.getItem("emma-web"))||db}catch(e){}
-    let lesson=0,step="learn",wordIndex=0,quiz=[],quizIndex=0,score=0;
+    let lesson=0,step="learn",wordIndex=0,quiz=[],quizIndex=0,score=0,activeRecognition=null,fallbackAudio=null;
     const $=id=>document.getElementById(id);
     const save=()=>localStorage.setItem("emma-web",JSON.stringify(db));
     function toast(t){$("toast").textContent=t;$("toast").classList.remove("hidden");setTimeout(()=>$("toast").classList.add("hidden"),2200)}
@@ -101,10 +102,64 @@
     function renderStep(){({learn:renderLearn,review:renderReview,phrases:renderPhrases,quiz:renderQuiz,report:renderReport}[step])()}
     function renderLearn(){
       const a=lessons[lesson].words,w=a[Math.max(0,Math.min(wordIndex,a.length-1))],known=!!db.progress[lesson].known[w.h];
-      $("content").innerHTML=head("Học từ vựng","Nhận diện chữ, pinyin, nghĩa và ví dụ trong ngữ cảnh.")+`<div class="bar"><span style="width:${(wordIndex+1)/a.length*100}%"></span></div><div class="wordstage"><div style="font-size:12px;color:#8793a5">TỪ ${wordIndex+1} / ${a.length}</div><div class="hanzi zh">${w.h}</div><div class="pinyin">${w.py}</div><div class="meaning">${w.v}</div><span class="tag">Từ vựng</span><div class="actions"><button class="btn secondary" onclick="speak('${w.h}')">▶ Nghe mẫu</button><button class="btn soft" onclick="markKnown('${w.h}')">${known?"✓ Đã nắm vững":"Đánh dấu đã thuộc"}</button></div></div><div class="example"><div class="example-title">Ví dụ trong câu</div><div class="zh" style="font-size:21px">${w.ex}</div></div><div class="word-nav"><button class="btn secondary" ${wordIndex==0?"disabled":""} onclick="wordIndex--;renderLearn()">← Từ trước</button><button class="btn primary" onclick="${wordIndex<a.length-1?"wordIndex++;renderLearn()":"showClass('review')"}">${wordIndex<a.length-1?"Từ tiếp theo →":"Chuyển sang ôn tập →"}</button></div>`;
+      $("content").innerHTML=head("Học từ vựng","Nhận diện chữ, pinyin, nghĩa và ví dụ trong ngữ cảnh.")+`<div class="bar"><span style="width:${(wordIndex+1)/a.length*100}%"></span></div><div class="wordstage"><div style="font-size:12px;color:#8793a5">TỪ ${wordIndex+1} / ${a.length}</div><div class="hanzi zh">${w.h}</div><div class="pinyin">${w.py}</div><div class="meaning">${w.v}</div><span class="tag">Từ vựng</span><div class="actions"><button class="btn secondary" onclick="speak('${w.h}')">▶ Nghe mẫu</button><button class="btn soft" onclick="checkPronunciation('${w.h}',this)">🎙 Kiểm tra phát âm</button><button class="btn secondary" onclick="markKnown('${w.h}')">${known?"✓ Đã nắm vững":"Đánh dấu đã thuộc"}</button></div><div class="subhint">Nhận diện giọng nói cần HTTPS và trình duyệt hỗ trợ (Chrome/Edge thường hoạt động tốt nhất).</div><div id="pronunciationResult" aria-live="polite"></div></div><div class="example"><div class="example-title">Ví dụ trong câu</div><div class="zh" style="font-size:21px">${w.ex}</div></div><div class="word-nav"><button class="btn secondary" ${wordIndex==0?"disabled":""} onclick="wordIndex--;renderLearn()">← Từ trước</button><button class="btn primary" onclick="${wordIndex<a.length-1?"wordIndex++;renderLearn()":"showClass('review')"}">${wordIndex<a.length-1?"Từ tiếp theo →":"Chuyển sang ôn tập →"}</button></div>`;
     }
     function markKnown(h){db.progress[lesson].known[h]=true;save();renderLearn();toast("Đã đánh dấu từ nắm vững.");}
-    function speak(t){if(!("speechSynthesis"in window))return toast("Trình duyệt chưa hỗ trợ đọc tiếng Trung.");speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="zh-CN";u.rate=.75;speechSynthesis.speak(u)}
+    function speak(t){
+      if(!("speechSynthesis" in window)||!("SpeechSynthesisUtterance" in window))return toast("Trình duyệt này chưa hỗ trợ đọc văn bản.");
+      const synth=window.speechSynthesis;
+      const play=()=>{
+        const voices=synth.getVoices();
+        const voice=voices.find(v=>/^zh(-|_|$)/i.test(v.lang))||voices.find(v=>/chinese|mandarin|中文|普通话/i.test(v.name));
+        if(!voice){
+          speakOnline(t);
+          return;
+        }
+        synth.cancel();
+        const u=new SpeechSynthesisUtterance(t);u.lang=voice.lang||"zh-CN";u.voice=voice;u.rate=.78;
+        u.onerror=e=>{if(e.error!=="canceled"&&e.error!=="interrupted")toast("Không phát được giọng đọc. Hãy kiểm tra âm lượng hoặc thử giọng Chinese khác trong cài đặt thiết bị.");};
+        synth.speak(u);
+      };
+      play();
+    }
+    function speakOnline(text){
+      if(fallbackAudio){fallbackAudio.pause();fallbackAudio=null;}
+      const url=`https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=zh-CN&q=${encodeURIComponent(text)}`;
+      const audio=new Audio(url);fallbackAudio=audio;toast("Đang phát giọng tiếng Trung trực tuyến…");
+      audio.onerror=()=>{fallbackAudio=null;toast("Không tải được giọng đọc trực tuyến. Kiểm tra mạng hoặc cài giọng Chinese trên thiết bị.");};
+      audio.onended=()=>{if(fallbackAudio===audio)fallbackAudio=null;};
+      audio.play().catch(()=>{if(fallbackAudio===audio)fallbackAudio=null;toast("Trình duyệt chặn phát âm thanh. Chạm nút nghe một lần nữa để thử lại.");});
+    }
+    function checkPronunciation(target,button){
+      const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+      const result=$("pronunciationResult");
+      if(!Recognition){result.innerHTML='<div class="feedback bad voicefeedback">Trình duyệt này chưa hỗ trợ nhận diện giọng nói. Hãy thử Chrome hoặc Edge mới trên HTTPS.</div>';return;}
+      if(!window.isSecureContext){result.innerHTML='<div class="feedback bad voicefeedback">Micro chỉ hoạt động trên trang HTTPS hoặc localhost.</div>';return;}
+      if(activeRecognition){activeRecognition.abort();activeRecognition=null;}
+      if("speechSynthesis" in window)speechSynthesis.cancel();
+      const rec=new Recognition();activeRecognition=rec;rec.lang="zh-CN";rec.interimResults=false;rec.maxAlternatives=3;
+      button.disabled=true;button.textContent="🎙 Đang nghe…";
+      result.innerHTML='<div class="feedback voicefeedback">Đang nghe… Hãy đọc từ tiếng Trung.</div>';
+      rec.onresult=e=>{
+        const said=e.results?.[0]?.[0]?.transcript||"";
+        const normalize=s=>s.replace(/[\s，。？！、,.!?]/g,"").toLowerCase();
+        const correct=normalize(said)===normalize(target);
+        result.innerHTML=`<div class="feedback ${correct?"good":"bad"} voicefeedback"><b>${correct?"Nhận diện đúng từ!":"Chưa nhận diện đúng từ."}</b><br>Nghe được: <span class="zh">${escapeText(said)}</span><br>Từ mục tiêu: <span class="zh">${escapeText(target)}</span><br><small>Đây là so khớp từ được nhận diện, không chấm thanh điệu hay chất lượng phát âm.</small></div>`;
+      };
+      rec.onerror=e=>{
+        const messages={
+          "not-allowed":"Micro chưa được cấp quyền. Hãy cho phép truy cập micro trong cài đặt trình duyệt.",
+          "service-not-allowed":"Trình duyệt hoặc thiết bị đang chặn dịch vụ nhận diện giọng nói.",
+          "no-speech":"Chưa nghe thấy tiếng nói. Hãy thử lại ở nơi yên tĩnh và nói gần micro.",
+          "audio-capture":"Không tìm thấy micro. Kiểm tra micro và quyền truy cập của trình duyệt.",
+          "network":"Dịch vụ nhận diện cần kết nối mạng nhưng hiện không truy cập được."
+        };
+        result.innerHTML=`<div class="feedback bad voicefeedback">${messages[e.error]||"Không nhận diện được giọng nói. Hãy kiểm tra quyền micro và thử lại."}</div>`;
+      };
+      rec.onend=()=>{activeRecognition=null;button.disabled=false;button.textContent="🎙 Kiểm tra phát âm";};
+      try{rec.start()}catch(e){activeRecognition=null;button.disabled=false;button.textContent="🎙 Kiểm tra phát âm";result.innerHTML='<div class="feedback bad voicefeedback">Không thể bật micro. Tải lại trang, kiểm tra quyền micro rồi thử lại.</div>';}
+    }
+    function escapeText(text){const el=document.createElement("span");el.textContent=String(text);return el.innerHTML;}
     function renderReview(){const a=lessons[lesson].words,known=a.filter(w=>db.progress[lesson].known[w.h]);$("content").innerHTML=head("Ôn tập thông minh","Xem lại từ đã nắm và các từ tiếp theo cần học.")+`<div class="statgrid"><div class="stat"><strong>${known.length}</strong><small>Từ đã nắm</small></div><div class="stat"><strong>${a.length-known.length}</strong><small>Chưa đánh dấu nắm</small></div><div class="stat"><strong>${a.length}</strong><small>Tổng từ bài học</small></div></div><div class="wordlist">${a.map(w=>`<div class="wordrow"><div><span class="zh" style="font-size:21px">${w.h}</span> <small style="color:#738096">${w.py} · ${w.v}</small></div><span class="status">${db.progress[lesson].known[w.h]?"Đã nắm":"Chưa đánh giá"}</span><button class="btn secondary" onclick="speak('${w.h}')">🔊</button></div>`).join("")}</div><div class="actions" style="margin-top:22px"><button class="btn primary" onclick="showClass('phrases')">Xem mẫu câu →</button></div>`}
     function renderPhrases(){const a=lessons[lesson].words;let examples=a.slice(0,5).map(w=>`<div class="dialogue"><div class="example-title">Cụm từ & mẫu câu</div><div class="zh">${w.ex}</div><div style="color:#738096;font-size:13px">${w.py}</div><button class="btn secondary" style="margin-top:8px" onclick="speak('${w.ex}')">🔊 Nghe câu</button></div>`).join("");$("content").innerHTML=head("Cụm từ & mẫu câu","Đặt từ vựng vào tình huống giao tiếp thực tế.")+examples+`<div class="actions"><button class="btn primary" onclick="showClass('quiz')">Bắt đầu kiểm tra →</button></div>`}
     function renderQuiz(){quiz=[];const a=lessons[lesson].words;const shuffled=x=>[...x].sort(()=>Math.random-.5);[0,1,2,3,4,5].forEach(i=>{const w=a[i%a.length],opts=shuffled([w,...shuffled(a.filter(x=>x!=w)).slice(0,3)]);quiz.push({w,opts,answer:w.h})});quizIndex=0;score=0;showQuestion()}
